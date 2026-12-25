@@ -1,0 +1,568 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Parity</title>
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0d0f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Parity">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+/* One screen, phone first: a "banknote" you type on, your currencies under it, the keypad by your thumb.
+   --h is the hue of the currency you are typing in. It tints the note, the operator keys and the links. */
+:root{
+  --h:214;
+  --bg:#0b0d0f; --key:#15191c; --sheet:#111417; --line:rgba(255,255,255,.075); --line2:rgba(255,255,255,.14);
+  --fg:#f1f4f2; --muted:#98a29f; --dim:#76807d;
+  --up:#5fd3a0; --down:#f28b8b; --amber:#e2bd72;
+  --note:hsl(var(--h),46%,21%); --edge:hsl(var(--h),42%,31%); --tint:hsl(var(--h),78%,78%); --soft:hsl(var(--h),38%,80%); --op:hsl(var(--h),34%,15%);
+  --ui:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;
+  --num:ui-rounded,"SF Pro Rounded",-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none;background:var(--bg)}
+body{color:var(--fg);font:15px/1.3 var(--ui);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;
+  -webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+[hidden]{display:none!important}
+button{font:inherit;color:inherit;text-align:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:2px solid var(--tint);outline-offset:2px;border-radius:12px}
+
+.app{position:fixed;top:0;right:0;bottom:0;left:0;background:var(--bg);max-width:520px;margin:0 auto;display:flex;flex-direction:column;
+  padding:calc(env(safe-area-inset-top) + 4px) max(16px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+
+/* ── Header ── */
+.top{display:flex;align-items:center;justify-content:space-between;height:48px;flex:none;padding:0 2px}
+.top h1{font:650 21px/1 var(--num);letter-spacing:-.01em}
+.pill{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:600;letter-spacing:.03em;color:var(--muted);padding:7px 11px;border-radius:99px;background:var(--key)}
+.pill i{width:7px;height:7px;border-radius:50%;background:var(--dim)}
+.pill.live{color:var(--up)} .pill.live i{background:var(--up);animation:pulse 1.8s infinite}
+.pill.old{color:var(--amber)} .pill.old i{background:var(--amber)}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(95,211,160,.55)}70%{box-shadow:0 0 0 7px rgba(95,211,160,0)}100%{box-shadow:0 0 0 0 rgba(95,211,160,0)}}
+
+/* ── Flags: the phone's own flag emoji, straightened (Apple draws them waving, 9° off level) and cropped to a circle ── */
+.flag{position:relative;width:38px;height:38px;border-radius:50%;overflow:hidden;flex:none;background:var(--key)}
+.flag b{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) skewY(9deg);font:400 72px/1 "Apple Color Emoji",sans-serif}
+.flag::after{content:"";position:absolute;top:0;right:0;bottom:0;left:0;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+
+/* ── The note you type on ── */
+.note{position:relative;flex:none;border-radius:26px;overflow:hidden;padding:14px 16px 12px;background-color:var(--note);box-shadow:inset 0 0 0 1px var(--edge);transition:background-color .45s,box-shadow .45s}
+.lines{position:absolute;top:0;left:0;width:100%;height:100%;fill:none;stroke:var(--tint);stroke-width:.65;opacity:.34;
+  -webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,.25) 22%,#000 62%);mask-image:linear-gradient(90deg,rgba(0,0,0,.25) 22%,#000 62%)}
+.noteTop{position:relative;display:flex;align-items:center;justify-content:space-between;gap:14px}
+.pick{display:flex;align-items:center;gap:11px;flex:none;min-height:44px}
+.pick .c{display:flex;align-items:center;gap:4px;font-weight:650;font-size:17px;line-height:1.2}
+.pick .n{font-size:13px;color:var(--soft)}
+.pick svg{width:16px;height:16px;color:var(--soft)}
+.expr{flex:1;min-width:0;display:flex;justify-content:flex-end;overflow:hidden;white-space:nowrap;font:600 16px/1.4 var(--num);color:hsl(var(--h),46%,90%)}
+.expr span{flex:none}
+.amtRow{position:relative;display:flex;align-items:center;gap:10px;height:60px;margin-top:2px}
+.clr{width:44px;height:44px;margin-left:-3px;flex:none;display:grid;place-items:center;color:var(--soft)}
+.clr svg{width:22px;height:22px}
+.amtBox{flex:1;min-width:0;display:flex;justify-content:flex-end}
+.amt{font:600 52px/1.15 var(--num);letter-spacing:-.025em;white-space:nowrap}
+.caret::after{content:"";display:inline-block;width:2.5px;height:.8em;border-radius:2px;background:var(--tint);margin-left:4px;vertical-align:-.06em;animation:blink 1.05s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+
+/* ── Your currencies ── */
+.list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;margin:6px -16px 4px;padding:0 16px 14px;scrollbar-width:none;
+  -webkit-mask-image:linear-gradient(transparent,#000 10px calc(100% - 30px),transparent);mask-image:linear-gradient(transparent,#000 10px calc(100% - 30px),transparent)}
+.list::-webkit-scrollbar{display:none}
+.row{display:flex;align-items:center;gap:12px;width:100%;min-height:62px;padding:9px 2px;border-bottom:1px solid var(--line);position:relative}
+.row .who{flex:1;min-width:0}
+.row .c{font-weight:650;font-size:16px;line-height:1.25}
+.row .n{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.spark{width:50px;height:24px;flex:none;fill:none;stroke:var(--dim);stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
+.spark path{vector-effect:non-scaling-stroke}
+.row .val{flex:none;text-align:right;min-width:96px}
+.row .v{font:600 20px/1.25 var(--num);letter-spacing:-.01em;white-space:nowrap}
+.row .d{font-size:12.5px;line-height:17px;min-height:17px;font-weight:500;color:var(--dim)}
+.row .d.up{color:var(--up)} .row .d.down{color:var(--down)}
+.row.long .spark{display:none}
+.row:active{background:rgba(255,255,255,.03)}
+.row.lift{z-index:5;background:#1b2023;border-radius:16px;border-color:transparent;box-shadow:0 12px 34px rgba(0,0,0,.55);transition:none}
+.sorting .row:not(.lift){transition:transform .2s}
+.add{display:flex;align-items:center;gap:12px;width:100%;min-height:62px;padding:9px 2px;color:var(--tint);font-weight:600;font-size:16px}
+.add i{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--op);transition:background-color .45s}
+.add svg{width:18px;height:18px}
+.foot{font-size:12px;line-height:1.5;color:var(--dim);text-align:center;padding:6px 12px 14px}
+
+/* ── Keypad ── */
+.keypad{flex:none;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;touch-action:manipulation}
+.keypad button{height:46px;height:clamp(44px,6.7vh,60px);border-radius:18px;background:var(--key);font:500 26px/1 var(--num);display:grid;place-items:center;transition:background-color .45s}
+.keypad .op{background:var(--op);color:var(--tint);font-size:28px}
+.keypad svg{width:26px;height:26px;color:var(--muted)}
+
+/* ── Sheet with all currencies ── */
+.scrim{position:fixed;z-index:10;top:0;right:0;bottom:0;left:0;background:rgba(11,13,15,.75);opacity:0;pointer-events:none;transition:opacity .3s}
+.scrim.on{opacity:1;pointer-events:auto}
+.sheet{position:fixed;z-index:20;left:0;right:0;bottom:0;top:calc(env(safe-area-inset-top) + 12px);max-width:520px;margin:0 auto;display:flex;flex-direction:column;
+  background:var(--sheet);border-radius:28px 28px 0 0;box-shadow:inset 0 1px 0 var(--line2);transform:translateY(105%);visibility:hidden;transition:transform .36s cubic-bezier(.2,.8,.2,1),visibility 0s .36s}
+.sheet.open{transform:none;visibility:visible;transition:transform .36s cubic-bezier(.2,.8,.2,1)}
+.sheetHead{flex:none;padding:10px 16px 0;touch-action:none}
+.grab{width:38px;height:5px;border-radius:9px;background:var(--line2);margin:0 auto 10px}
+.sheetTop{display:flex;align-items:center;justify-content:space-between;min-height:44px}
+.sheetTop h2{font:650 20px/1.2 var(--num)}
+.done{color:var(--tint);font-weight:600;font-size:16px;min-width:44px;min-height:44px;text-align:right}
+.search{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.06);border-radius:14px;padding:0 13px;margin:6px 16px 4px;flex:none}
+.search svg{width:18px;height:18px;color:var(--dim);flex:none}
+.search input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--fg);caret-color:var(--tint);font:16px var(--ui);padding:12px 0;-webkit-appearance:none;-webkit-user-select:text;user-select:text}
+.search input::placeholder{color:var(--dim)}
+.search input::-webkit-search-cancel-button{display:none}
+.all{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:0 16px calc(env(safe-area-inset-bottom) + 16px + var(--kb,0px))}
+.all .row{min-height:60px}
+.tick{width:28px;height:28px;border-radius:50%;flex:none;display:grid;place-items:center;box-shadow:inset 0 0 0 1.5px var(--line2);color:transparent}
+.tick svg{width:16px;height:16px}
+[aria-pressed="true"] .tick{background:var(--tint);box-shadow:none;color:#0b0d0f}
+.pickmode .tick{box-shadow:none} .pickmode [aria-pressed="true"] .tick{background:none;color:var(--tint)} .pickmode .tick svg{width:22px;height:22px}
+.empty{padding:44px 10px;text-align:center;color:var(--muted)}
+
+/* ── Phone turned sideways: keypad moves to the right ── */
+@media (orientation:landscape) and (max-height:520px){
+  .app{max-width:none;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto 1fr;column-gap:18px}
+  .top,.note,.list{grid-column:1} .keypad{grid-column:2;grid-row:1/-1;align-content:center}
+}
+@media (prefers-reduced-motion:reduce){*,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.6 4.6L19 7.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<div class="app">
+  <header class="top">
+    <h1>Parity</h1>
+    <div class="pill" id="pill"><i></i><span id="pillTxt">…</span></div>
+  </header>
+
+  <section class="note" aria-label="Amount">
+    <svg class="lines" id="lines" viewBox="0 0 360 134" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"></svg>
+    <div class="noteTop">
+      <button class="pick" id="pick"></button>
+      <div class="expr" id="expr"></div>
+    </div>
+    <div class="amtRow">
+      <button class="clr" id="clr" aria-label="Clear amount"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor" fill-opacity=".2"/><path d="m8.7 8.7 6.6 6.6m0-6.6-6.6 6.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></button>
+      <div class="amtBox" id="amtBox"><div class="amt" id="amt"></div></div>
+    </div>
+  </section>
+
+  <div class="list" id="list"></div>
+
+  <div class="keypad" id="keypad">
+    <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button><button class="op" data-k="÷" aria-label="Divide">÷</button>
+    <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button><button class="op" data-k="×" aria-label="Multiply">×</button>
+    <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button><button class="op" data-k="−" aria-label="Subtract">−</button>
+    <button data-k="." aria-label="Decimal point">.</button><button data-k="0">0</button>
+    <button data-k="del" aria-label="Delete"><svg viewBox="0 0 24 24"><path d="M9 5.5h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9L3 12zM12.5 9.5l5 5M17.5 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg></button>
+    <button class="op" data-k="+" aria-label="Add">+</button>
+  </div>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+  <div class="sheetHead" id="sheetHead"><div class="grab"></div>
+    <div class="sheetTop"><h2 id="sheetTitle"></h2><button class="done" id="done">Done</button></div></div>
+  <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input id="q" type="search" placeholder="Currency or country" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
+  <div class="all" id="all"></div>
+</div>
+
+<script>
+/* ── The 50 currencies: [code, name, hue of its note], most traded first ── */
+const CUR = [
+  ["USD","US Dollar",152],["EUR","Euro",214],["JPY","Japanese Yen",338],["GBP","British Pound",264],["CNY","Chinese Yuan",6],
+  ["CHF","Swiss Franc",358],["AUD","Australian Dollar",38],["CAD","Canadian Dollar",12],["HKD","Hong Kong Dollar",322],["SGD","Singapore Dollar",350],
+  ["INR","Indian Rupee",26],["KRW","South Korean Won",202],["SEK","Swedish Krona",222],["MXN","Mexican Peso",162],["NZD","New Zealand Dollar",184],
+  ["NOK","Norwegian Krone",230],["TWD","Taiwan Dollar",244],["BRL","Brazilian Real",136],["ZAR","South African Rand",96],["PLN","Polish Zloty",342],
+  ["DKK","Danish Krone",4],["THB","Thai Baht",274],["ILS","Israeli Shekel",210],["IDR","Indonesian Rupiah",10],["CZK","Czech Koruna",226],
+  ["AED","UAE Dirham",156],["TRY","Turkish Lira",0],["HUF","Hungarian Forint",142],["CLP","Chilean Peso",218],["SAR","Saudi Riyal",148],
+  ["PHP","Philippine Peso",236],["MYR","Malaysian Ringgit",240],["COP","Colombian Peso",44],["RUB","Russian Ruble",206],["RON","Romanian Leu",48],
+  ["PEN","Peruvian Sol",352],["VND","Vietnamese Dong",2],["EGP","Egyptian Pound",32],["UAH","Ukrainian Hryvnia",50],["KZT","Kazakhstani Tenge",190],
+  ["ARS","Argentine Peso",198],["GEL","Georgian Lari",346],["QAR","Qatari Riyal",328],["KWD","Kuwaiti Dinar",158],["BHD","Bahraini Dinar",354],
+  ["MAD","Moroccan Dirham",8],["NGN","Nigerian Naira",144],["PKR","Pakistani Rupee",150],["ISK","Icelandic Krona",228],["KES","Kenyan Shilling",16],
+];
+const INFO = Object.fromEntries(CUR.map(c => [c[0], c]));
+const CODES = CUR.map(c => c[0]);
+// Extra words the search understands, on top of the code, the name and the country.
+const ALSO = {EUR:"europe germany france italy spain netherlands austria portugal greece ireland belgium finland croatia bulgaria slovakia slovenia estonia latvia lithuania luxembourg malta cyprus montenegro kosovo",
+  USD:"america usa ecuador panama el salvador puerto rico", GBP:"uk england scotland wales britain", CHF:"liechtenstein", AED:"dubai abu dhabi emirates", CNY:"renminbi rmb", KRW:"korea", TRY:"turkey"};
+const DEC = {JPY:0,KRW:0,VND:0,IDR:0,CLP:0,ISK:0,HUF:0,COP:0,KWD:3,BHD:3}; // decimals people really use; everything else has 2
+
+const $ = id => document.getElementById(id);
+const store = { // remembers your currencies and the last rates, so the app opens instantly and works offline
+  get(k, d){ try{ return JSON.parse(localStorage.getItem(k)) ?? d }catch{ return d } },
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)) }catch{} },
+};
+
+/* ── State ── */
+let st = Object.assign({cur:"EUR", list:["USD","GBP","CHF","GEL","JPY"], amt:"100"}, store.get("parity.v1", {}));
+if (!INFO[st.cur]) st.cur = "EUR";
+st.list = [...new Set(st.list)].filter(c => INFO[c] && c !== st.cur);
+st.amt = String(st.amt);
+let fresh = true;   // the next digit starts a new number (just opened, or just tapped a row)
+let exact = null;   // the unrounded amount after tapping a row, so tapping back gives the same number again
+const save = () => store.set("parity.v1", st);
+
+/* ── The calculator ── */
+// "3×12.5+4" → 41.5. × and ÷ go before + and −, like the iPhone calculator. An unfinished end ("3×") is ignored.
+function calc(s){
+  const t = s.replace(/[+−×÷.]+$/, "").match(/[\d.]+|[+−×÷]/g);
+  if (!t) return 0;
+  let sum = 0, sign = 1, term = +t[0];
+  for (let i = 1; i < t.length; i += 2){
+    const n = +t[i + 1];
+    if (t[i] === "×") term *= n;
+    else if (t[i] === "÷") term /= n;
+    else { sum += sign * term; sign = t[i] === "+" ? 1 : -1; term = n; }
+  }
+  return sum + sign * term;
+}
+// What the amount becomes after pressing key k.
+function type(s, k, startOver){
+  const num = s.match(/[\d.]*$/)[0]; // the number being typed right now
+  if (k === "clr") return "";
+  if (k === "del") return s.slice(0, -1);
+  if ("+−×÷".includes(k)) return s && s.length < 60 ? s.replace(/[+−×÷.]+$/, "") + k : s;
+  if (startOver) return k === "." ? "0." : k;
+  if (k === ".") return num.includes(".") ? s : s + (num ? "." : "0.");
+  if (num.replace(".", "").length >= 12) return s;
+  return num === "0" ? s.slice(0, -1) + k : s + k;
+}
+const value = () => exact ?? calc(st.amt);
+
+/* ── Numbers as text ── */
+const nfs = {};
+const nf = (min, max) => nfs[min + "." + max] ??= new Intl.NumberFormat("en-US", {minimumFractionDigits:min, maximumFractionDigits:max});
+function decimals(v, c, rate){ // rate = you typed exactly 1, so you want to see the exchange rate itself
+  const a = Math.abs(v), d = DEC[c] ?? 2;
+  if (a && a < 1) return Math.min(12, 3 - Math.floor(Math.log10(a))); // 0.8367, 0.0107, 0.00003594
+  if (rate) return a < 100 ? 4 : 2;
+  return d === 0 && a && a < 100 ? 2 : d;
+}
+function fmt(v, c, rate){
+  if (!isFinite(v)) return "—";
+  const d = decimals(v, c, rate);
+  return nf(rate && Math.abs(v) >= 1 ? d : Math.min(d, Math.abs(v) < 1 ? 2 : d), d).format(v);
+}
+function plain(v, c){ // same rounding as fmt, but as something you can keep typing on
+  const s = v.toFixed(decimals(v, c));
+  return +s % 1 ? s.replace(/(\.\d\d.*?)0+$/, "$1") : s.split(".")[0];
+}
+function typed(s){ // "1234.5" → "1,234.5", keeping a trailing "." or zeros while you type
+  const [i, d] = s.split(".");
+  return nf(0, 0).format(+i || 0) + (d !== undefined ? "." + d : "");
+}
+const pretty = s => s.replace(/[\d.]+/g, typed).replace(/[+−×÷]/g, " $& ").trim();
+
+/* ── Rates. Everything is kept as "how many of this currency for 1 US dollar". ── */
+const STREAM = {"EUR/USD":"EUR", "GBP/USD":"GBP", "AUD/USD":"AUD", "USD/JPY":"JPY", "USD/CHF":"CHF", "USD/CAD":"CAD"};
+const PEGGED = ["AED","SAR","QAR","BHD"];      // fixed to the dollar by law
+const OFFICIAL = [...PEGGED, "KWD", "ARS"];    // use the official daily rate: central banks set the Gulf ones, and Coinbase quotes a different peso
+let poll = store.get("parity.v1.poll", {t:0, r:{}});         // Coinbase: all 50, fetched every 20 seconds
+let daily = store.get("parity.v1.daily", {t:0, day:"", r:{}}); // Frankfurter: one official rate a day, last 30 days
+let move = {t:0, r:{}};                                      // CoinGecko: change over the last 24 hours, in %
+const tick = {};                                             // Kraken: second-by-second prices for the six biggest
+let wsAt = 0;                                                // last time Kraken said anything (it says hello every second)
+const streaming = () => Date.now() - wsAt < 10000;
+
+function per(c){
+  if (c === "USD") return 1;
+  const h = daily.r[c], ref = h && h[h.length - 1], p = poll.r[c];
+  // Fall back to the daily rate if Coinbase has nothing, has been silent for longer than a day, or is absurdly far off.
+  let v = p && !(ref && (OFFICIAL.includes(c) || Date.parse(daily.day) > poll.t || Math.abs(p / ref - 1) > .1)) ? p : ref;
+  const k = tick[c];
+  return k && streaming() && (!v || Math.abs(k / v - 1) < .01) ? k : v;
+}
+const rate = (from, to) => per(to) / per(from);
+function change(from, to){ // how much more (or less) of `to` you get for `from` than 24 hours ago, in %
+  const m = c => c === "USD" || PEGGED.includes(c) ? 0 : move.r[c];
+  return Date.now() - move.t < 36e5 ? ((1 + m(to) / 100) / (1 + m(from) / 100) - 1) * 100 : NaN;
+}
+
+async function getJSON(url){
+  const a = new AbortController(), t = setTimeout(() => a.abort(), 10000);
+  try{ const r = await fetch(url, {signal: a.signal}); if (!r.ok) throw new Error(r.status); return await r.json(); }
+  finally{ clearTimeout(t); }
+}
+async function loadPoll(){
+  try{
+    const all = (await getJSON("https://api.coinbase.com/v2/exchange-rates?currency=USD")).data.rates, r = {};
+    for (const c of CODES) if (+all[c] > 0) r[c] = +all[c];
+    if (!r.EUR) return;
+    poll = {t: Date.now(), r}; store.set("parity.v1.poll", poll); dirty();
+  }catch{} // offline or busy: keep the last rates, the next round tries again
+}
+async function loadDaily(){
+  if (Date.now() - daily.t < 6 * 36e5) return;
+  try{
+    const from = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+    const rows = await getJSON(`https://api.frankfurter.dev/v2/rates?base=USD&quotes=${CODES.slice(1).join(",")}&from=${from}`);
+    const days = [...new Set(rows.map(x => x.date))].sort(), by = {}, r = {};
+    for (const x of rows) (by[x.quote] ??= {})[x.date] = x.rate;
+    for (const c in by){ let last = by[c][days.find(d => by[c][d])]; r[c] = days.map(d => last = by[c][d] ?? last); } // a missing day repeats the one before
+    if (!r.EUR) return;
+    daily = {t: Date.now(), day: days[days.length - 1], r}; store.set("parity.v1.daily", daily); buildRows();
+  }catch{}
+}
+async function loadMove(){
+  if (Date.now() - move.t < 5 * 6e4) return;
+  try{
+    const o = (await getJSON("https://api.coingecko.com/api/v3/simple/price?ids=tether&include_24hr_change=true&vs_currencies=" + CODES.join(",").toLowerCase())).tether;
+    const usd = 1 + o.usd_24h_change / 100, r = {};
+    for (const c of CODES){ const x = o[c.toLowerCase() + "_24h_change"]; if (x != null) r[c] = ((1 + x / 100) / usd - 1) * 100; }
+    move = {t: Date.now(), r}; dirty();
+  }catch{}
+}
+let ws;
+function connect(){
+  if (document.hidden || ws && ws.readyState <= 1 && (streaming() || Date.now() - ws.born < 8000)) return;
+  if (ws){ ws.onclose = null; ws.close(); }
+  ws = new WebSocket("wss://ws.kraken.com/v2"); ws.born = Date.now();
+  ws.onopen = () => ws.send(JSON.stringify({method:"subscribe", params:{channel:"ticker", symbol:Object.keys(STREAM), event_trigger:"bbo"}}));
+  ws.onmessage = e => {
+    wsAt = Date.now();
+    const m = JSON.parse(e.data);
+    if (m.channel !== "ticker") return;
+    for (const q of m.data){
+      const c = STREAM[q.symbol], mid = (q.bid + q.ask) / 2;
+      if ((q.ask - q.bid) / mid < .0015) tick[c] = q.symbol.startsWith("USD") ? mid : 1 / mid;
+      else delete tick[c]; // buyers and sellers far apart: the middle means little, so use Coinbase instead
+    }
+    dirty();
+  };
+}
+
+/* ── Drawing ── */
+const flag = c => `<span class="flag"><b>${String.fromCodePoint(...[...c.slice(0, 2)].map(x => 127397 + x.charCodeAt(0)))}</b></span>`;
+const calm = matchMedia("(prefers-reduced-motion:reduce)");
+
+// Fine lines like on a banknote. The letters of the code set the petals and waves, so every currency has its own pattern.
+function engrave(code){
+  const [a, b, c] = [...code].map(x => x.charCodeAt(0) - 65), T = Math.PI * 2, petals = 5 + a % 7, waves = 1 + b % 4 * .25, lean = c / 26 * T;
+  let d = "";
+  for (let i = 0; i < 14; i++){ // rosette
+    for (let j = 0; j <= 168; j++){
+      const t = j / 168 * T, r = 104 * (.62 + .38 * Math.cos(petals * t + i / 14 * T));
+      d += (j ? "L" : "M") + (282 + r * Math.cos(t)).toFixed(1) + " " + (78 + r * Math.sin(t)).toFixed(1);
+    }
+  }
+  for (let i = 0; i < 9; i++){ // woven band running out of it to the left
+    for (let x = 0; x <= 360; x += 5){
+      const y = 78 + (34 + 20 * Math.sin(x / 360 * T * waves / 2 + lean)) * Math.sin(x / 360 * T * waves + i / 9 * T);
+      d += (x ? "L" : "M") + x + " " + y.toFixed(1);
+    }
+  }
+  return `<path d="${d}"/>`;
+}
+
+function spark(c){ // last 30 days, against the currency you type in
+  const A = st.cur === "USD" ? null : daily.r[st.cur], C = c === "USD" ? null : daily.r[c], n = (A || C || []).length;
+  if (n < 2 || st.cur !== "USD" && !A || c !== "USD" && !C) return "";
+  const s = Array.from({length:n}, (_, i) => (C ? C[i] : 1) / (A ? A[i] : 1)), lo = Math.min(...s), hi = Math.max(...s);
+  const span = Math.max(hi - lo, hi * .012), mid = (hi + lo) / 2; // a pair that hardly moves stays a flat line instead of looking wild
+  return `<path d="M${s.map((v, i) => `${(i / (n - 1) * 100).toFixed(1)} ${(20 - (v - mid) / span * 34).toFixed(1)}`).join("L")}"/>`;
+}
+
+let rows = {};
+function buildRows(){
+  $("list").innerHTML = st.list.map(c => `<button class="row" data-c="${c}">${flag(c)}
+      <span class="who"><div class="c">${c}</div><div class="n">${INFO[c][1]}</div></span>
+      <svg class="spark" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">${spark(c)}</svg>
+      <span class="val"><div class="v"></div><div class="d"></div></span></button>`).join("")
+    + `<button class="add" id="add"><i><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></i>Add currency</button>
+      <p class="foot">${st.list.length > 1 ? "Tap a row to type in that currency. Hold it to move it.<br>" : ""}Live rates: Kraken, Coinbase. 24-hour change: CoinGecko. 30-day trend: Frankfurter.</p>`;
+  rows = {};
+  $("list").querySelectorAll(".row").forEach(el => rows[el.dataset.c] = {el, v: el.querySelector(".v"), d: el.querySelector(".d")});
+  paint();
+}
+function buildNote(){
+  const [c, name, hue] = INFO[st.cur];
+  document.documentElement.style.setProperty("--h", hue);
+  $("lines").innerHTML = engrave(c);
+  $("pick").innerHTML = `${flag(c)}<span><div class="c">${c}<svg><use href="#i-chev"/></svg></div><div class="n">${name}</div></span>`;
+  $("pick").setAttribute("aria-label", `Typing in ${name}. Change currency`);
+}
+function paint(isTick){
+  const sum = /[+−×÷]/.test(st.amt), v = value();
+  $("expr").innerHTML = sum ? `<span class="${fresh ? "" : "caret"}">${pretty(st.amt)}</span>` : "";
+  const amt = $("amt"), text = sum ? fmt(v, st.cur) : typed(st.amt || "0");
+  amt.className = "amt" + (sum || fresh ? "" : " caret");
+  if (amt.textContent !== text){
+    amt.textContent = text; amt.style.fontSize = "";
+    const room = $("amtBox").clientWidth - 8, need = amt.scrollWidth;
+    if (need > room) amt.style.fontSize = Math.floor(52 * room / need) + "px";
+  }
+  $("clr").style.visibility = st.amt ? "visible" : "hidden";
+  for (const c in rows){
+    const {el, v: num, d} = rows[c], x = v * rate(st.cur, c), t = fmt(x, c, v === 1), was = +num.dataset.x;
+    if (num.textContent !== t){
+      const old = num.textContent; let i = 0;
+      if (old.length === t.length) while (old[i] === t[i]) i++;
+      num.innerHTML = `${t.slice(0, i)}<span>${t.slice(i)}</span>`;
+      el.classList.toggle("long", t.length > 12);
+      num.style.fontSize = t.length > 20 ? "13px" : t.length > 15 ? "15px" : t.length > 11 ? "17px" : "";
+      if (isTick && was && x !== was && !calm.matches) // a live price moved: the digits that changed glow green or red for a moment
+        num.lastChild.animate([{color: x > was ? "var(--up)" : "var(--down)"}, {}], {duration: 1200, easing: "ease-out"});
+    }
+    num.dataset.x = x;
+    const p = change(st.cur, c), s = isFinite(p) ? Math.abs(p).toFixed(2) : "";
+    d.textContent = s && (s === "0.00" ? "" : p > 0 ? "+" : "−") + s + "%";
+    d.className = "d" + (s === "" || s === "0.00" ? "" : p > 0 ? " up" : " down");
+  }
+  status();
+}
+function status(){
+  const now = Date.now(), t = poll.t, fromStream = [st.cur, ...st.list].every(c => c === "USD" || tick[c]) && streaming();
+  const live = now - t < 18e4 || fromStream;
+  $("pill").className = "pill" + (live ? " live" : t ? " old" : "");
+  const at = new Date(t), today = at.toDateString() === new Date().toDateString();
+  $("pillTxt").textContent = live ? "LIVE" : t ? "Rates from " + at.toLocaleString("en-GB", today ? {hour:"2-digit", minute:"2-digit"} : {day:"numeric", month:"short"}) : navigator.onLine === false ? "Offline" : "Connecting";
+}
+let due; // live prices can change many times a second; draw at most once a second so it stays calm
+function dirty(){ if (!due) due = setTimeout(() => { due = 0; if (!drag) paint(true); }, Object.values(rows).some(r => r.v.textContent === "—") ? 0 : 1000); }
+
+/* ── Typing ── */
+function press(k){
+  const s = type(st.amt, k, fresh);
+  if (s === st.amt && !fresh) return;
+  st.amt = s; fresh = false; exact = null; save(); paint();
+}
+let hold;
+$("keypad").addEventListener("pointerdown", e => {
+  const b = e.target.closest("[data-k]"); if (!b) return;
+  press(b.dataset.k);
+  if (!calm.matches) b.animate([{filter:"brightness(1.9)", transform:"scale(.95)"}, {filter:"none", transform:"none"}], {duration: 240, easing: "ease-out"});
+  clearTimeout(hold);
+  if (b.dataset.k === "del") hold = setTimeout(() => press("clr"), 550); // hold delete to clear
+});
+["pointerup","pointerleave","pointercancel"].forEach(t => $("keypad").addEventListener(t, () => clearTimeout(hold)));
+$("keypad").addEventListener("click", e => { const b = e.target.closest("[data-k]"); if (b && e.detail === 0) press(b.dataset.k); }); // VoiceOver and keyboards
+$("clr").onclick = () => press("clr");
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") return closeSheet();
+  if (sheetMode || e.metaKey || e.ctrlKey) return;
+  const k = {"*":"×", "x":"×", "/":"÷", "-":"−", "+":"+", ",":".", Backspace:"del", Delete:"clr"}[e.key] || (/^[\d.]$/.test(e.key) ? e.key : "");
+  if (k){ e.preventDefault(); press(k); }
+});
+
+/* ── Changing the currency you type in ── */
+function use(c){
+  if (c === st.cur) return;
+  const x = value() * rate(st.cur, c), i = st.list.indexOf(c);
+  if (i >= 0) st.list[i] = st.cur; else st.list.unshift(st.cur); // they trade places; a new one pushes the old one to the top
+  const old = st.cur; st.cur = c;
+  if (isFinite(x)){ exact = x > 0 ? x : null; st.amt = x > 0 ? plain(x, c) : ""; } // same money, now shown in the new currency
+  fresh = true; save(); buildNote(); buildRows();
+  if (calm.matches) return;
+  const slide = y => [{opacity:0, transform:`translateY(${y}px)`}, {opacity:1, transform:"none"}], t = {duration: 280, easing: "cubic-bezier(.2,.8,.2,1)"};
+  $("pick").animate(slide(14), t); $("amt").animate(slide(14), t); $("lines").animate([{opacity:0}, {}], {duration: 600});
+  if (rows[old]) for (const el of rows[old].el.children) el.animate(slide(-14), t);
+}
+
+/* ── Hold a row to move it ── */
+let drag = null, holdRow, at = null, ignoreTap = 0;
+const list = $("list");
+list.addEventListener("pointerdown", e => {
+  const el = e.target.closest(".row"); if (!el || st.list.length < 2) return;
+  at = {x: e.clientX, y: e.clientY};
+  holdRow = setTimeout(() => {
+    drag = {el, y: at.y, from: st.list.indexOf(el.dataset.c), to: st.list.indexOf(el.dataset.c), h: el.offsetHeight, all: [...list.querySelectorAll(".row")]};
+    el.classList.add("lift"); list.classList.add("sorting"); el.style.transform = "scale(1.02)";
+  }, 380);
+});
+addEventListener("pointermove", e => {
+  if (!drag){ if (at && Math.hypot(e.clientX - at.x, e.clientY - at.y) > 8) clearTimeout(holdRow); return; }
+  const dy = e.clientY - drag.y, n = drag.all.length;
+  drag.to = Math.max(0, Math.min(n - 1, Math.round(drag.from + dy / drag.h)));
+  drag.el.style.transform = `translateY(${dy}px) scale(1.02)`;
+  drag.all.forEach((el, i) => { if (el !== drag.el) el.style.transform = i > drag.from && i <= drag.to ? `translateY(${-drag.h}px)` : i < drag.from && i >= drag.to ? `translateY(${drag.h}px)` : ""; });
+});
+list.addEventListener("touchmove", e => { if (drag) e.preventDefault(); }, {passive: false}); // the page must not scroll while a row is held
+const drop = () => {
+  clearTimeout(holdRow); at = null;
+  if (!drag) return;
+  st.list.splice(drag.to, 0, st.list.splice(drag.from, 1)[0]);
+  drag = null; ignoreTap = Date.now(); list.classList.remove("sorting"); save(); buildRows();
+};
+addEventListener("pointerup", drop); addEventListener("pointercancel", drop);
+list.addEventListener("click", e => {
+  if (Date.now() - ignoreTap < 400) return;
+  if (e.target.closest("#add")) return openSheet("add");
+  const el = e.target.closest(".row"); if (el) use(el.dataset.c);
+});
+
+/* ── Sheet with all 50 ── */
+let sheetMode = "", sheetOrder = [];
+const region = (() => { try{ const n = new Intl.DisplayNames(["en"], {type:"region"}); return c => n.of(c.slice(0, 2)); }catch{ return () => ""; } })();
+const words = Object.fromEntries(CODES.map(c => [c, [c, INFO[c][1], region(c), ALSO[c] || ""].join(" ").toLowerCase()]));
+function openSheet(mode){
+  sheetMode = mode;
+  sheetOrder = [...new Set([st.cur, ...st.list, ...CODES])]; // yours first, then most traded
+  $("sheetTitle").textContent = mode === "pick" ? "Type in" : "Your currencies";
+  $("all").className = "all" + (mode === "pick" ? " pickmode" : "");
+  $("q").value = ""; fillSheet(); $("all").scrollTop = 0;
+  $("sheet").style.transform = ""; $("sheet").classList.add("open"); $("scrim").classList.add("on");
+}
+function closeSheet(){ sheetMode = ""; $("q").blur(); $("sheet").style.transform = ""; $("sheet").classList.remove("open"); $("scrim").classList.remove("on"); }
+function fillSheet(){
+  const t = $("q").value.trim().toLowerCase(), hits = sheetOrder.filter(c => !t || words[c].includes(t));
+  $("all").innerHTML = hits.map(c => `<button class="row" data-c="${c}" aria-pressed="${c === st.cur || sheetMode === "add" && st.list.includes(c)}">${flag(c)}
+    <span class="who"><div class="c">${c}</div><div class="n">${INFO[c][1]}</div></span>${c === st.cur && sheetMode === "add" ? `<span class="n">Typing in</span>` : `<span class="tick"><svg><use href="#i-check"/></svg></span>`}</button>`).join("")
+    || `<div class="empty">No currency matches “${t.replace(/[<&]/g, "")}”.</div>`;
+}
+$("pick").onclick = () => openSheet("pick");
+$("scrim").onclick = $("done").onclick = closeSheet;
+$("q").oninput = fillSheet;
+$("q").onkeydown = e => { if (e.key === "Enter") e.target.blur(); };
+$("all").addEventListener("click", e => {
+  const el = e.target.closest(".row"); if (!el) return;
+  const c = el.dataset.c;
+  if (sheetMode === "pick"){ closeSheet(); return use(c); }
+  if (c === st.cur) return;
+  st.list = st.list.includes(c) ? st.list.filter(x => x !== c) : [...st.list, c];
+  el.setAttribute("aria-pressed", st.list.includes(c)); save(); buildRows();
+});
+let pull = null; // swipe the sheet's top down to close it
+$("sheetHead").addEventListener("pointerdown", e => { if (!e.target.closest("button")){ pull = e.clientY; $("sheet").style.transition = "none"; $("sheetHead").setPointerCapture(e.pointerId); } });
+$("sheetHead").addEventListener("pointermove", e => { if (pull != null) $("sheet").style.transform = `translateY(${Math.max(0, e.clientY - pull)}px)`; });
+["pointerup","pointercancel"].forEach(t => $("sheetHead").addEventListener(t, e => {
+  if (pull == null) return;
+  const far = e.clientY - pull > 90; pull = null; $("sheet").style.transition = ""; $("sheet").style.transform = ""; if (far) closeSheet();
+}));
+if (window.visualViewport) visualViewport.addEventListener("resize", () => // leave room for the phone's keyboard under the list
+  $("sheet").style.setProperty("--kb", Math.max(0, innerHeight - visualViewport.height) + "px"));
+
+/* ── Start ── */
+function refresh(){ if (document.hidden) return; connect(); loadPoll(); loadDaily(); loadMove(); status(); }
+try{ buildNote(); buildRows(); }catch(e){ console.error(e); } // a drawing problem must never stop the live rates from starting
+refresh();
+setInterval(refresh, 20000);
+setInterval(() => { connect(); status(); }, 4000); // revives a stream that went quiet
+document.addEventListener("visibilitychange", refresh);
+addEventListener("online", refresh);
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+// The picture iPhone shows while the app opens from the home screen. It must match the screen's size exactly,
+// so it is drawn on the phone itself, before you tap "Add to Home Screen".
+if (navigator.standalone === false){
+  const icon = new Image();
+  icon.onload = () => {
+    const c = document.createElement("canvas"), k = devicePixelRatio, w = c.width = screen.width * k, h = c.height = screen.height * k, s = 112 * k, g = c.getContext("2d");
+    g.fillStyle = "#0b0d0f"; g.fillRect(0, 0, w, h);
+    g.beginPath(); g.roundRect((w - s) / 2, (h - s) / 2, s, s, s * .23); g.clip(); g.drawImage(icon, (w - s) / 2, (h - s) / 2, s, s);
+    document.head.append(Object.assign(document.createElement("link"), {rel:"apple-touch-startup-image", href:c.toDataURL()}));
+  };
+  icon.src = "icon-512.png";
+}
+</script>
+</body>
+</html>
